@@ -6,7 +6,7 @@ function time(s){
   const n=Date.parse(s);
   return Number.isFinite(n)&&jst(n)===s?n:NaN;
 }
-const labels={
+export const labels={
   unavailable:'状態取得不能',invalid:'状態形式異常',clock:'時刻異常',
   stale:'生存確認20分以上停滞',halt:'停止検知',mode:'モード異常',
   recovering:'観測復旧中',market:'市場切替遅延',gate:'発注禁止を確認できず',
