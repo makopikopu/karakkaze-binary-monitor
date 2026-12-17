@@ -1,0 +1,28 @@
+name: Observation check
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: binary-monitor
+  cancel-in-progress: false
+jobs:
+  check:
+    environment: monitor-main
+    if: github.repository == 'makopikopu/karakkaze-binary-monitor' && github.ref == 'refs/heads/main' && vars.MONITOR_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Read
+        env:
+          STATE_READ: ${{ secrets.STATE_READ }}
+        run: node dispatch.mjs read
+      - name: Check
+        if: ${{ !cancelled() }}
+        env:
+          NOTICE_WRITE: ${{ secrets.NOTICE_WRITE }}
+          NOTICE_ISSUE: ${{ vars.NOTICE_ISSUE }}
+        run: node dispatch.mjs check
