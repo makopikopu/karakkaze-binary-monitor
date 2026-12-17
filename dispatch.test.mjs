@@ -108,3 +108,10 @@ test('通知確定の保存失敗後もコメントを重複させない',async(
   await assert.rejects(deliver(flaky,'7',bad,now));
   await f.run(bad,1);assert.equal(f.comments.length,1);
 });
+
+test('監視ジョブは専用環境とmainと明示的な有効化を要求',()=>{
+  const y=readFileSync(new URL('./.github/workflows/monitor.yml',import.meta.url),'utf8').replaceAll('\r','');
+  assert.match(y,/^jobs:\n  check:\n    environment: monitor-main\n    if: github\.repository == 'makopikopu\/karakkaze-binary-monitor' && github\.ref == 'refs\/heads\/main' && vars\.MONITOR_ENABLED == 'true'$/m);
+  assert.equal(y.match(/^    environment:/gm)?.length,1);
+  assert.equal(y.match(/^  [\w-]+:$/gm)?.filter(line=>line!=='  workflow_dispatch:').length,1);
+});

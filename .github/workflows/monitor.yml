@@ -8,6 +8,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   check:
+    environment: monitor-main
     if: github.repository == 'makopikopu/karakkaze-binary-monitor' && github.ref == 'refs/heads/main' && vars.MONITOR_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 4

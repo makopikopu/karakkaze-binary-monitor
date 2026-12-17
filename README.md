@@ -19,7 +19,7 @@ Linux / macOS
 node --permission --allow-fs-read="$PWD" --test --test-isolation=none monitor.test.mjs dispatch.test.mjs
 ~~~
 
-既存42件と追加15件、合計57件の合格を確認します。権限を制限していることも試験するため、上のオプションを使用してください。
+既存42件と追加16件、合計58件の合格を確認します。権限を制限していることも試験するため、上のオプションを使用してください。
 
 ## 判定と限界
 
@@ -47,3 +47,18 @@ node --permission --allow-fs-read=. monitor.test.mjs
 - 初回保存前の継続障害、起動元の停止、ランナー停止、通知経路の長期障害では通知を保証できません。外部から最終成功時刻を確認する補助監視が必要です。拡張項目は今回も無効です。
 
 仕様参照 [起動と排他制御](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) / [Issues](https://docs.github.com/en/rest/issues/issues) / [コメント](https://docs.github.com/en/rest/issues/comments) / [状態の取得](https://docs.github.com/en/rest/repos/contents)
+
+## 稼働前の必須確認（別途承認後）
+
+1. MONITOR_ENABLED はリポジトリ変数で未設定または false のままにします。GitHub の Settings → Environments で monitor-main を先に作成します。自動作成時の初期状態には保護ルールがありません。
+2. Deployment branches and tags を Selected branches and tags にし、Branch の main だけを完全一致で登録します。タグ、ワイルドカード、その他のブランチを許可しません。保護ルールが保存されていることを再確認します。
+3. STATE_READ と NOTICE_WRITE は monitor-main の Environment secrets に限って登録します。リポジトリや組織から同名の鍵が継承されていないことも確認します。MONITOR_DISPATCH は外部起動元だけに置きます。鍵の値をログやレビューに含めません。
+4. 先に本番と分けた非公開の試験用 Issue で、想定する投稿者本人から自分宛てに模擬の異常と復旧を送ります。実際のボット停止や状態ファイルの変更は行いません。GitHub Mobile の直接メンション、端末の通知許可、メールの自分の更新と Actions 失敗通知の設定を確認します。
+5. コメント作成、スマホへのプッシュ受信、メール受信を別々に記録します。スマホで異常と復旧を各1回受信するまで定期起動は禁止です。未達なら別の投稿主体を検討し、送信者照合と重複抑止も再試験します。非公開の状態保存ブランチは報告用2ファイルに限定されるため、ワークフローを直接追加しません。
+6. 監視自体の停止に備え、外部から最終成功時刻を確認する手段を別途検討します。ジョブがスキップされた実行を成功と数えません。
+
+## 保存状態が破損した場合
+
+外部起動を止め、実行中の処理が終わってから、専用 Issue の本文と未送信列を非公開で保全します。時計のずれを確認し、直近の正常な本文と送信済みコメントを照合します。未送信分を失わないよう管理者が承認した正常な状態に戻し、単発で再検証します。復元元や送信状況が不明なら初期化せず停止を維持します。
+
+[環境の保護ルール](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments) / [通知設定](https://docs.github.com/en/subscriptions-and-notifications/get-started/configuring-notifications)
