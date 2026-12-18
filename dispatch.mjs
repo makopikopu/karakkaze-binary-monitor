@@ -1,4 +1,4 @@
-import {enqueue,render,notify,emergency} from './delivery.mjs';
+import {firstSlot,enqueue,render,notify,emergency} from './delivery.mjs';
 import {appendFileSync,readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -37,8 +37,10 @@ export async function readReport(api){
 function message(notice){
   const {at,kind,types}=notice;
   requireValid(typeof at==='string' && jst(Date.parse(at))===at &&
-    ['異常','復旧','継続中'].includes(kind) && Array.isArray(types) && types.length>0 &&
+    ['異常','復旧','継続中','過去の通知要約'].includes(kind) && Array.isArray(types) && types.length>0 &&
     types.every(t=>Object.values(labels).includes(t)));
+  render(notice);
+  if(kind==='過去の通知要約')return kind+' '+at+' '+notice.count+'件 '+types.join('、');
   return '@makopikopu '+kind+' '+at+' '+types.join('、');
 }
 function decode(body){
@@ -117,7 +119,7 @@ export async function deliver(api,number,readText,now,stage){
   }
   return jst(now);
 }
-export async function prepare(api,number,read,now,stage){
+export async function prepare(api,number,read,now,stage,slot=()=>Number(jst(now).slice(14,16))<5){
   let staged=false;
   try{
     return await deliver(api,number,read,now,batch=>{
@@ -125,7 +127,14 @@ export async function prepare(api,number,read,now,stage){
       staged=true;
     });
   }catch{
-    if(!staged)stage([emergency(read,now)],true);
+    if(!staged){
+      const notice=emergency(read,now);
+      if(notice.types.length>1)stage([notice],true);
+      else if(await slot()){
+        notice.at=notice.at.slice(0,13)+':00:00+09:00';
+        stage([notice],true);
+      }else stage([],true);
+    }
     throw Error('ledger failure');
   }
 }
@@ -143,8 +152,9 @@ async function main(){
     try{text=await readReport(client(env.STATE_READ));}catch{/* unavailable */}
     writeFileSync(file,text,{flag:'wx',mode:0o600});
   }else if(process.argv[2]==='check'){
-    await prepare(api,env.NOTICE_ISSUE,load,Date.now(),(items,fallback=false)=>
-      writeFileSync(batch,JSON.stringify({items,fallback}),{flag:'wx',mode:0o600}));
+    const now=Date.now();
+    await prepare(api,env.NOTICE_ISSUE,load,now,(items,fallback=false)=>
+      writeFileSync(batch,JSON.stringify({items,fallback}),{flag:'wx',mode:0o600}),()=>firstSlot(now,env));
   }else if(process.argv[2]==='notify'){
     const {items,fallback}=JSON.parse(readFileSync(batch,'utf8'));
     writeFileSync(receipt,'',{flag:'wx',mode:0o600});

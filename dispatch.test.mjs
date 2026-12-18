@@ -238,3 +238,64 @@ test('コメント失敗でも保存済み通知を送信段へ渡す',async()=>
   assert.deepEqual(await cycle(f,1),[]);
   assert.equal(f.comments.length,1);
 });
+
+import {firstSlot,enqueue} from './delivery.mjs';
+const slot=(m,minutes,attempt='1')=>firstSlot(at(m),
+  {GITHUB_RUN_ID:String(minutes.length),GITHUB_RUN_ATTEMPT:attempt},
+  async()=>({ok:true,json:async()=>({workflow_runs:minutes.map((v,i)=>({
+    id:i+1,run_number:i+1,created_at:new Date(at(v)).toISOString()
+  }))})}));
+async function outage(m,read,select){
+  let output;
+  await assert.rejects(prepare(bad,'7',read,at(m),items=>{output=items;},select));
+  return output;
+}
+test('5分間隔で2時間の台帳障害は毎時1回だけ',async()=>{
+  const minutes=[],events=[];
+  for(let m=0;m<120;m+=5){
+    minutes.push(m);
+    events.push(...await outage(m,healthy(m),()=>slot(m,minutes)));
+  }
+  assert.deepEqual(events.map(v=>v.at),[jst(now),jst(at(60))]);
+});
+test('同じ時間帯の重複起動、再実行と遅れ',async()=>{
+  assert.equal(await slot(2,[1,2]),false);
+  assert.equal(await slot(1,[1],'2'),false);
+  assert.equal(await slot(9,[9]),true);
+  assert.equal(await slot(10,[10]),false);
+  assert.equal(await slot(60,[59]),false);
+});
+test('同じ時間の記録異常は本文とIDが一致',async()=>{
+  const one=await outage(1,healthy(1),()=>true);
+  const two=await outage(8,healthy(8),()=>true);
+  assert.deepEqual(render(one[0]),render(two[0]));
+});
+test('実行履歴も読めない場合は最初の5分だけ',async()=>{
+  for(const m of [0,4,5,9,10,59])
+    assert.equal(await firstSlot(at(m),{GITHUB_RUN_ATTEMPT:'1'},bad),m<5);
+});
+test('同時に検出した状態取得不能は時間外でも即時',async()=>{
+  const result=await outage(45,bad,()=>false);
+  assert.deepEqual(result[0].types,['監視記録異常','状態取得不能']);
+  assert.equal(result[0].at,jst(at(45)));
+});
+test('長期障害で古い通知を集約し最新19件を維持',()=>{
+  const db={state:{active:[]},pending:[],queue:[]};
+  for(let m=0;m<1000;m++){
+    enqueue(db,{kind:m%2?'復旧':'異常',at:jst(at(m)),types:['停止検知']},at(m));
+    assert.ok(db.pending.length<=20&&db.queue.length<=20);
+  }
+  assert.equal(db.pending[0].count,981);
+  assert.equal(db.pending[1].at,jst(at(981)));
+  assert.equal(db.pending[19].at,jst(at(999)));
+  assert.match(render(db.pending[0]).body,/981件/);
+  assert.ok(JSON.stringify(db).length<64000);
+});
+test('要約を再読込・確定し残りを順番に送る',async()=>{
+  const f=fixture();
+  for(let m=0;m<22;m++)await cycle(f,m,m%2?healthy(m):bad,false);
+  const batch=await cycle(f,22,healthy(22));
+  assert.equal(batch[0].count,3);
+  assert.equal(batch[1].at,jst(at(3)));
+  assert.equal((await cycle(f,23,healthy(23)))[0].at,jst(at(5)));
+});
