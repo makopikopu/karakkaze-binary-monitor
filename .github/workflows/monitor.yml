@@ -11,7 +11,7 @@ jobs:
     environment: monitor-main
     if: github.repository == 'makopikopu/karakkaze-binary-monitor' && github.ref == 'refs/heads/main' && vars.MONITOR_ENABLED == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -26,3 +26,14 @@ jobs:
           NOTICE_WRITE: ${{ secrets.NOTICE_WRITE }}
           NOTICE_ISSUE: ${{ vars.NOTICE_ISSUE }}
         run: node dispatch.mjs check
+      - name: Notify
+        if: ${{ !cancelled() }}
+        env:
+          DISCORD_WEBHOOK_BINARY_ALERT: ${{ secrets.DISCORD_WEBHOOK_BINARY_ALERT }}
+        run: node dispatch.mjs notify
+      - name: Acknowledge
+        if: ${{ !cancelled() }}
+        env:
+          NOTICE_WRITE: ${{ secrets.NOTICE_WRITE }}
+          NOTICE_ISSUE: ${{ vars.NOTICE_ISSUE }}
+        run: node dispatch.mjs ack
