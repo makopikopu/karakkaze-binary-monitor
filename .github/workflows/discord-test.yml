@@ -1,0 +1,35 @@
+name: Discord delivery test
+on:
+  workflow_dispatch:
+    inputs:
+      scenario:
+        description: 試験の種類
+        type: choice
+        required: true
+        options:
+          - 異常
+          - 復旧
+permissions:
+  contents: read
+concurrency:
+  group: discord-delivery-test
+  cancel-in-progress: false
+jobs:
+  delivery:
+    if: github.repository == 'makopikopu/karakkaze-binary-monitor' && github.ref == 'refs/heads/main' && github.actor == 'makopikopu' && github.run_attempt == 1
+    environment: monitor-main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: '22.24.0'
+          package-manager-cache: false
+      - name: Send one test
+        env:
+          TEST_SCENARIO: ${{ inputs.scenario }}
+          DISCORD_WEBHOOK_BINARY_ALERT: ${{ secrets.DISCORD_WEBHOOK_BINARY_ALERT }}
+        run: node discord-test.mjs
