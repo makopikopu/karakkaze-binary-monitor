@@ -1,9 +1,7 @@
 import {pathToFileURL} from 'node:url';
-import {setTimeout as sleep} from 'node:timers/promises';
+import {post} from './transport.mjs';
 
 const repo='makopikopu/karakkaze-binary-monitor';
-const hook=/^https:\/\/discord\.com\/api\/webhooks\/([1-9]\d{16,19})\/[A-Za-z0-9_-]{32,200}$/;
-const delays=[2000,5000,10000];
 const fail=code=>'DISCORD_FAIL_'+code;
 
 function payload(kind,run,now){
@@ -21,52 +19,13 @@ function payload(kind,run,now){
   });
 }
 
-async function retryDelay(response){
-  const header=response.headers?.get('retry-after');
-  const data=await response.json().catch(()=>null);
-  const values=[header,data?.retry_after].filter(v=>
-    (typeof v==='number'||typeof v==='string')&&/^\d+(\.\d+)?$/.test(String(v)));
-  return values.length?Math.ceil(1000*Math.max(...values.map(Number))):Infinity;
-}
-
-async function send(env,{request=fetch,pause=sleep,clock=Date.now,timeout=ms=>AbortSignal.timeout(ms)}={}){
+async function send(env,options={}){
   if(env.GITHUB_ACTIONS!=='true'||env.GITHUB_EVENT_NAME!=='workflow_dispatch'||
      env.GITHUB_REPOSITORY!==repo||env.GITHUB_REF!=='refs/heads/main'||
      env.GITHUB_ACTOR!=='makopikopu'||env.GITHUB_RUN_ATTEMPT!=='1')return fail('CONTEXT');
   const {TEST_SCENARIO:kind,GITHUB_RUN_ID:run,DISCORD_WEBHOOK_BINARY_ALERT:url}=env;
   if(!['異常','復旧'].includes(kind)||typeof run!=='string'||!/^[1-9]\d{0,19}$/.test(run))return fail('INPUT');
-  const match=typeof url==='string'&&hook.exec(url);
-  if(!match)return fail('CONFIG');
-  const body=payload(kind,run,clock());
-  let budget=150000;
-  for(let attempt=0;attempt<=delays.length;attempt++){
-    let wait=delays[attempt]??0;
-    let reason;
-    const signal=timeout(10000);
-    try{
-      const r=await request(url+'?wait=true',{
-        method:'POST',redirect:'manual',signal,headers:{'Content-Type':'application/json'},body
-      });
-      if(r.status===200){
-        const msg=await r.json();
-        if(typeof msg?.id!=='string'||!/^\d{17,20}$/.test(msg.id)||msg.webhook_id!==match[1])
-          return fail('UNCONFIRMED');
-        return 'DISCORD_OK';
-      }
-      if(r.status===429){
-        reason='RATE';
-        wait=Math.max(wait,await retryDelay(r));
-      }else if(r.status>=500&&r.status<=599)reason='SERVER';
-      else return fail('HTTP');
-    }catch(error){
-      if(signal.aborted||error?.name==='TimeoutError')reason='TIMEOUT';
-      else if(error instanceof TypeError)reason='NETWORK';
-      else return fail('UNCONFIRMED');
-    }
-    if(attempt===delays.length||wait>budget)return fail(reason);
-    budget-=wait;
-    await pause(wait);
-  }
+  return post(url,payload(kind,run,(options.clock??Date.now)()),options);
 }
 
 // Never print input, exceptions, response bodies, or the request URL.
