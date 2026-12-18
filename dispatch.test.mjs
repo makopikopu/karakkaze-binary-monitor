@@ -274,10 +274,31 @@ test('実行履歴も読めない場合は最初の5分だけ',async()=>{
   for(const m of [0,4,5,9,10,59])
     assert.equal(await firstSlot(at(m),{GITHUB_RUN_ATTEMPT:'1'},bad),m<5);
 });
-test('同時に検出した状態取得不能は時間外でも即時',async()=>{
-  const result=await outage(45,bad,()=>false);
-  assert.deepEqual(result[0].types,['監視記録異常','状態取得不能']);
-  assert.equal(result[0].at,jst(at(45)));
+test('記録異常に別の異常が加わっても毎時1回',async()=>{
+  const minutes=[],events=[];
+  for(let m=540;m<660;m+=5){
+    minutes.push(m);
+    events.push(...await outage(m,m===540?healthy(m):bad,()=>slot(m,minutes)));
+  }
+  assert.deepEqual(events.map(v=>v.at),[jst(at(540)),jst(at(600))]);
+  assert.deepEqual(events[1].types,['監視記録異常','状態取得不能']);
+});
+for(const [m,flags] of [[480,undefined],[540,4096],[660,4096],[840,4096],[900,undefined]]){
+  test('台帳障害の送信設定 '+jst(at(m)),async()=>{
+    for(const read of [healthy(m),bad]){
+      const batch=await outage(m,read,()=>slot(m,[m]));
+      const bodies=[];
+      await notify(batch,fake,()=>{},{request:async(_,r)=>{bodies.push(JSON.parse(r.body));return ok;}});
+      assert.equal(bodies.length,1);
+      assert.equal(bodies[0].flags,flags);
+    }
+  });
+}
+test('台帳が正常なら夜間の状態取得不能と復旧は通常投稿',async()=>{
+  const f=fixture();
+  const events=[...await cycle(f,540,bad),...await cycle(f,545,healthy(545))];
+  assert.deepEqual(events.map(v=>v.kind),['異常','復旧']);
+  for(const event of events)assert.equal(Object.hasOwn(JSON.parse(render(event).body),'flags'),false);
 });
 test('長期障害で古い通知を集約し最新19件を維持',()=>{
   const db={state:{active:[]},pending:[],queue:[]};

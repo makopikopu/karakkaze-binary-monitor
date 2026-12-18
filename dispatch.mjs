@@ -129,8 +129,7 @@ export async function prepare(api,number,read,now,stage,slot=()=>Number(jst(now)
   }catch{
     if(!staged){
       const notice=emergency(read,now);
-      if(notice.types.length>1)stage([notice],true);
-      else if(await slot()){
+      if(await slot()){
         notice.at=notice.at.slice(0,13)+':00:00+09:00';
         stage([notice],true);
       }else stage([],true);

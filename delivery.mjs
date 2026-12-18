@@ -12,7 +12,8 @@ export function render({at,kind,types,count:total}){
      !Array.isArray(types)||!types.length||types.length>allowed.size||
      !types.every(t=>allowed.has(t)))throw Error('invalid notice');
   const hour=Number(at.slice(11,13));
-  const silent=kind==='継続中'&&(hour>=22||hour<4);
+  const fallback=kind==='異常'&&types.includes(fault);
+  const silent=(kind==='継続中'||fallback)&&(hour>=22||hour<4);
   const summary=kind==='過去の通知要約';
   if(summary&&(!Number.isSafeInteger(total)||total<2))
     throw Error('invalid count');
